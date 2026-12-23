@@ -291,6 +291,9 @@ document.getElementById('olho').onclick = function () {
   this.setAttribute('aria-pressed', ver);
   this.setAttribute('aria-label', ver ? 'Ocultar senha' : 'Mostrar senha');
 };
+document.getElementById('senha').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('entrar').click(); }
+});
 </script>
 </body>
 </html>
