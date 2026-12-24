@@ -276,16 +276,18 @@ form.addEventListener('submit', function (e) {
     if (!$('admin').hidden && guardada()) carregar();
   };
   $('entrar').onclick = function () {
+    var digitada = $('senha').value;
     $('aviso').textContent = 'Carregando...';
     $('lista').textContent = ''; painel.textContent = '';
     google.script.run
       .withSuccessHandler(function (itens) {
-        chave = $('senha').value;
+        chave = digitada;
         try { sessionStorage.setItem('adm', chave); } catch (e) {}
         logado(true);
         $('senha').value = '';
         $('aviso').textContent = itens.length + ' cadastro(s)';
         botoes = {};
+        $('lista').textContent = '';
         itens.forEach(function (c) {
           var box = el('article', '', $('lista'));
           el('strong', c.nome, box);
