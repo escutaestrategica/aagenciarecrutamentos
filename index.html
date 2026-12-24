@@ -172,7 +172,7 @@ h1::before{margin:0 auto 16px}
       withSuccessHandler: function (s) { return criar(s, nao); },
       withFailureHandler: function (n) { return criar(sim, n); }
     };
-    ['cadastrar', 'listar', 'excluir'].forEach(function (fn) {
+    ['cadastrar', 'listar', 'excluir', 'encaminhar', 'encaminhados', 'desfazer'].forEach(function (fn) {
       o[fn] = function () { chamar(fn, Array.from(arguments)).then(sim, nao); };
     });
     return o;
@@ -207,6 +207,47 @@ form.addEventListener('submit', function (e) {
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, texto, pai) { var e = document.createElement(tag); e.textContent = texto; pai.appendChild(e); return e; }
   function link(texto, url, pai) { var a = el('a', texto, pai); a.href = url; a.target = '_blank'; a.rel = 'noopener'; }
+  var botoes = {}, painel = document.createElement('div');
+  $('lista').after(painel);
+  function mostrarEncaminhados() {
+    google.script.run
+      .withSuccessHandler(function (itens) {
+        if (!chave) return;
+        painel.textContent = '';
+        el('h3', 'Encaminhados (' + itens.length + ')', painel);
+        var linhas = [];
+        itens.forEach(function (c, i) {
+          var dados = c.nome + ' | ' + c.funcao + ' | ' + c.bairro + ' | WhatsApp ' + c.zap + ' | ' + c.data;
+          linhas.push((i + 1) + '. ' + dados);
+          var box = el('article', '', painel);
+          el('div', dados, box);
+          var d = el('button', 'Desfazer', box);
+          d.type = 'button';
+          d.onclick = function () {
+            d.disabled = true;
+            google.script.run
+              .withSuccessHandler(function () {
+                var b = botoes[c.link];
+                if (b) { b.disabled = false; b.textContent = 'Encaminhar'; }
+                mostrarEncaminhados();
+              })
+              .withFailureHandler(function (e) { d.disabled = false; $('aviso').textContent = e.message; })
+              .desfazer(chave, c.link);
+          };
+          if (botoes[c.link]) { botoes[c.link].disabled = true; botoes[c.link].textContent = 'Encaminhado'; }
+        });
+        if (!itens.length) return;
+        var copiar = el('button', 'Copiar lista', painel);
+        copiar.type = 'button';
+        copiar.onclick = function () {
+          navigator.clipboard.writeText('Candidatos com quem falei e que encaminhei:\n' + linhas.join('\n'))
+            .then(function () { copiar.textContent = 'Lista copiada'; },
+                  function () { copiar.textContent = 'Não foi possível copiar'; });
+        };
+      })
+      .withFailureHandler(function (e) { painel.textContent = 'Encaminhados: ' + e.message; })
+      .encaminhados(chave);
+  }
   function guardada() { try { return sessionStorage.getItem('adm') || ''; } catch (e) { return ''; } }
   var atualizar = document.createElement('button'), botaoSair = document.createElement('button');
   atualizar.type = botaoSair.type = 'button';
@@ -222,7 +263,7 @@ form.addEventListener('submit', function (e) {
   function carregar() { $('senha').value = guardada() || chave; $('entrar').click(); }
   function sair() {
     try { sessionStorage.removeItem('adm'); } catch (e) {}
-    chave = ''; $('senha').value = ''; $('lista').textContent = '';
+    chave = ''; $('senha').value = ''; $('lista').textContent = ''; painel.textContent = '';
     logado(false);
   }
   atualizar.onclick = carregar;
@@ -230,12 +271,12 @@ form.addEventListener('submit', function (e) {
   logado(false);
   $('abreAdmin').onclick = function () {
     $('admin').hidden = !$('admin').hidden;
-    $('lista').textContent = ''; $('aviso').textContent = ''; $('senha').value = '';
+    $('lista').textContent = ''; painel.textContent = ''; $('aviso').textContent = ''; $('senha').value = '';
     if (!$('admin').hidden && guardada()) carregar();
   };
   $('entrar').onclick = function () {
     $('aviso').textContent = 'Carregando...';
-    $('lista').textContent = '';
+    $('lista').textContent = ''; painel.textContent = '';
     google.script.run
       .withSuccessHandler(function (itens) {
         chave = $('senha').value;
@@ -243,6 +284,7 @@ form.addEventListener('submit', function (e) {
         logado(true);
         $('senha').value = '';
         $('aviso').textContent = itens.length + ' cadastro(s)';
+        botoes = {};
         itens.forEach(function (c) {
           var box = el('article', '', $('lista'));
           el('strong', c.nome, box);
@@ -250,17 +292,29 @@ form.addEventListener('submit', function (e) {
           link('WhatsApp ' + c.zap, 'https://wa.me/55' + c.zap, box);
           link('Ver currículo', c.link, box);
           el('div', 'Função: ' + c.funcao + ' | Bairro: ' + c.bairro, box);
+          var enc = el('button', 'Encaminhar', box), pronto = false;
+          enc.type = 'button';
+          enc.onclick = function () {
+            if (!pronto) { pronto = true; enc.textContent = 'Toque de novo para encaminhar'; return; }
+            enc.disabled = true;
+            google.script.run
+              .withSuccessHandler(function () { enc.textContent = 'Encaminhado'; mostrarEncaminhados(); })
+              .withFailureHandler(function (e) { enc.disabled = false; $('aviso').textContent = e.message; })
+              .encaminhar(chave, c.link);
+          };
+          botoes[c.link] = enc;
           var x = el('button', 'Excluir', box), certo = false;
           x.type = 'button';
           x.onclick = function () {
             if (!certo) { certo = true; x.textContent = 'Toque de novo para excluir'; return; }
             x.disabled = true;
             google.script.run
-              .withSuccessHandler(function () { box.remove(); $('aviso').textContent = 'Cadastro excluído.'; })
+              .withSuccessHandler(function () { box.remove(); $('aviso').textContent = 'Cadastro excluído.'; mostrarEncaminhados(); })
               .withFailureHandler(function (e) { x.disabled = false; $('aviso').textContent = e.message; })
               .excluir(chave, c.link);
           };
         });
+        mostrarEncaminhados();
       })
       .withFailureHandler(function (e) {
         $('aviso').textContent = e.message;
