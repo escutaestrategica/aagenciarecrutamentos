@@ -92,6 +92,7 @@ h1::before{margin:0 auto 16px}
 .linha .nota{margin:0;flex:1}
 .linha .zap{margin:0 4px 0 0}
 @media(min-width:900px){.linha{position:static}.linha .zap{position:absolute;right:32px;margin:0}}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -206,9 +207,31 @@ form.addEventListener('submit', function (e) {
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, texto, pai) { var e = document.createElement(tag); e.textContent = texto; pai.appendChild(e); return e; }
   function link(texto, url, pai) { var a = el('a', texto, pai); a.href = url; a.target = '_blank'; a.rel = 'noopener'; }
+  function guardada() { try { return sessionStorage.getItem('adm') || ''; } catch (e) { return ''; } }
+  var atualizar = document.createElement('button'), botaoSair = document.createElement('button');
+  atualizar.type = botaoSair.type = 'button';
+  atualizar.textContent = 'Atualizar lista';
+  botaoSair.textContent = 'Sair';
+  $('aviso').before(atualizar, botaoSair);
+  function logado(sim) {
+    atualizar.hidden = botaoSair.hidden = !sim;
+    document.querySelector('label[for=senha]').hidden = sim;
+    document.querySelector('.campo-senha').hidden = sim;
+    $('entrar').hidden = sim;
+  }
+  function carregar() { $('senha').value = guardada() || chave; $('entrar').click(); }
+  function sair() {
+    try { sessionStorage.removeItem('adm'); } catch (e) {}
+    chave = ''; $('senha').value = ''; $('lista').textContent = '';
+    logado(false);
+  }
+  atualizar.onclick = carregar;
+  botaoSair.onclick = function () { sair(); $('aviso').textContent = ''; };
+  logado(false);
   $('abreAdmin').onclick = function () {
     $('admin').hidden = !$('admin').hidden;
     $('lista').textContent = ''; $('aviso').textContent = ''; $('senha').value = '';
+    if (!$('admin').hidden && guardada()) carregar();
   };
   $('entrar').onclick = function () {
     $('aviso').textContent = 'Carregando...';
@@ -216,6 +239,8 @@ form.addEventListener('submit', function (e) {
     google.script.run
       .withSuccessHandler(function (itens) {
         chave = $('senha').value;
+        try { sessionStorage.setItem('adm', chave); } catch (e) {}
+        logado(true);
         $('senha').value = '';
         $('aviso').textContent = itens.length + ' cadastro(s)';
         itens.forEach(function (c) {
@@ -237,9 +262,18 @@ form.addEventListener('submit', function (e) {
           };
         });
       })
-      .withFailureHandler(function (e) { $('aviso').textContent = e.message; })
+      .withFailureHandler(function (e) {
+        $('aviso').textContent = e.message;
+        if (/senha/i.test(e.message)) sair();
+      })
       .listar($('senha').value);
   };
+  if (guardada()) {
+    logado(true);
+    $('cadastro').hidden = false;
+    $('admin').hidden = false;
+    setTimeout(function () { carregar(); $('admin').scrollIntoView(); });
+  }
 })();
 </script>
 <script>
